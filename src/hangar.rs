@@ -3,11 +3,19 @@ use std::{collections::HashMap, error, path::PathBuf};
 
 use serde::{Deserialize, Deserializer, Serialize};
 use sha2::{Digest, Sha256};
-use futures::future;
 
 use crate::http_handler::{self, HttpRequest, BasicRequest, QueryRequest, HashCheck, Query};
 use crate::arguments::{self, DownloadSettings};
-use crate::items::{self, Dependency, DependencyHandler, DependencyRequester, Item, ItemBuilder, ItemError};
+use crate::items::{
+    self,
+    Dependency,
+    DependencyHandler,
+    DependencyRequester,
+    Item,
+    ItemBuilder,
+    ItemError,
+    Project,
+};
 use crate::file_parse::TrackerFile;
 
 static HANGAR_URL: &'static str = "https://hangar.papermc.io/api/v1";
@@ -449,7 +457,7 @@ struct HangarProject
     namespace: ProjectNamespace,
 }
 
-impl HangarProject
+impl Project for HangarProject
 {
     async fn build(
         requester: &BasicRequest,
@@ -517,29 +525,12 @@ async fn plugin_list_from_ids<'a>(
     Ok(plugins)
 }
 
-pub async fn list_projects(
+pub async fn read_mods(
     client: reqwest::Client,
-    id_list: &Vec<String>,
-) -> () {
-    let pid_requester = http_handler::BasicRequest::build(client.clone());
-
-    let items: Vec<_> = id_list
-        .iter()
-        .map(|id| {
-            HangarProject::build(&pid_requester, id)
-        })
-        .collect()
-    ;
-    
-    for item_result in future::join_all(items).await
-    {
-        match item_result {
-            Ok(item) => item.list_info(),
-            Err(err) => println!("Couldn't retrieve ID: {err}")
-        }
-    };
-
-    ()
+    id_list: Vec<String>,
+) -> ()
+{
+    items::list_projects::<HangarProject>(client, id_list).await
 }
 
 pub async fn download_from_id_list<'a>(

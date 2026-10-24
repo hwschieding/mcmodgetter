@@ -1,14 +1,19 @@
 use std::sync::Arc;
 use std::{error};
 use std::path::{PathBuf};
-use futures::future;
 use serde::{Serialize, Deserialize, Deserializer};
 use sha2::{Sha512, Digest};
 
 use crate::arguments::{DownloadSettings};
 use crate::file_parse::TrackerFile;
 use crate::http_handler::{Downloader, HashCheck, Query, QueryRequest};
-use crate::items::{DependencyHandler, DependencyRequester, ItemBuilder, ItemError};
+use crate::items::{
+    Project,
+    DependencyHandler,
+    DependencyRequester,
+    ItemBuilder,
+    ItemError,
+};
 use crate::{arguments, http_handler::{self, HttpRequest}, items::{self, Item}};
 
 static MODRINTH_URL: &'static str = "https://api.modrinth.com/v2";
@@ -544,7 +549,7 @@ struct ModrinthProject
     description: String,
     slug: Option<String>,
 }
-impl ModrinthProject
+impl Project for ModrinthProject
 {
     async fn build(
         requester: &http_handler::BasicRequest,
@@ -570,29 +575,12 @@ impl ModrinthProject
     }
 }
 
-pub async fn list_projects(
+pub async fn read_mods(
     client: reqwest::Client,
-    id_list: &Vec<String>,
-) -> () {
-    let pid_requester = http_handler::BasicRequest::build(client.clone());
-
-    let items: Vec<_> = id_list
-        .iter()
-        .map(|id| {
-            ModrinthProject::build(&pid_requester, id)
-        })
-        .collect()
-    ;
-    
-    for item_result in future::join_all(items).await
-    {
-        match item_result {
-            Ok(item) => item.list_info(),
-            Err(err) => println!("Couldn't retrieve ID: {err}")
-        }
-    };
-
-    ()
+    id_list: Vec<String>,
+) -> ()
+{
+    items::list_projects::<ModrinthProject>(client, id_list).await
 }
 
 pub async fn download_from_id<'a>(

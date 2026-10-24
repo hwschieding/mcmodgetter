@@ -9,6 +9,7 @@ use std::{
 };
 use tokio::{sync::Semaphore, task::JoinSet};
 
+use crate::MAX_THREAD_PERMITS;
 use crate::{file_parse::TrackerFile, http_handler};
 
 static VERIFICATION_SIG: &'static str = "VERIFY";
@@ -126,6 +127,15 @@ pub trait ItemBuilder
     fn get_successful(res: Result<Self::I, ItemError>) -> Option<Self::I>;
 }
 
+pub trait Project: Sized
+{
+    fn build(
+        requester: &http_handler::BasicRequest,
+        id: &str,
+    ) -> impl std::future::Future<Output=reqwest::Result<Self>> + std::marker::Send;
+    fn list_info(&self) -> ();
+}
+
 pub trait Dependency
 {
     fn project_id(&self) -> Option<&String>;
@@ -239,7 +249,7 @@ where
     <Builder as ItemBuilder>::I: std::marker::Send,
 {
     let mut set = JoinSet::new();
-    let semaphore = Arc::new(Semaphore::new(8));
+    let semaphore = Arc::new(Semaphore::new(MAX_THREAD_PERMITS));
 
     for id in ids
     {
@@ -295,6 +305,44 @@ where
     res
 }
 
+pub async fn list_projects<T>(
+    client: reqwest::Client,
+    id_list: Vec<String>,
+) -> ()
+where
+    T: Project + std::marker::Send + 'static
+{
+    let req = Arc::new(http_handler::BasicRequest::build(client));
+    let semaphore = Arc::new(Semaphore::new(MAX_THREAD_PERMITS));
+
+    let mut set = JoinSet::new();
+
+    for id in id_list
+    {
+        let req_clone = Arc::clone(&req);
+        let sem_clone = Arc::clone(&semaphore);
+
+        set.spawn(async move
+        {
+            let _permit = match sem_clone.acquire().await
+            {
+                Ok(p) => p,
+                Err(e) => {
+                    eprintln!("Async HTTP request failed: {e}");
+                    return
+                }
+            };
+            match T::build(&req_clone, &id).await
+            {
+                Ok(proj) => { proj.list_info(); },
+                Err(e) => { eprintln!("Couldn't retrieve ID: {e}")},
+            };
+        });
+    }
+
+    set.join_all().await;
+}
+
 pub async fn download_items<T>(
     downloader: Arc<http_handler::Downloader>,
     items: Vec<T>,
@@ -304,7 +352,7 @@ where
     T: Item
 {
     let mut set = JoinSet::new();
-    let semaphore = Arc::new(Semaphore::new(8));
+    let semaphore = Arc::new(Semaphore::new(MAX_THREAD_PERMITS));
 
     let start = Instant::now();
     for m in items

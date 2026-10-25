@@ -204,7 +204,11 @@ where
         false
     }
 
-    async fn try_get_deps(&mut self, requester: &DependencyRequester<'a, I::VersionQuery>, idx: &usize)
+    async fn try_get_deps(
+        &mut self,
+        requester: &DependencyRequester<'a, I::VersionQuery>,
+        idx: &usize
+    )
     {
         let deps = {
             match self.modlist.get(*idx)
@@ -219,7 +223,9 @@ where
         for value in deps
         {
             if !self.present_ids.contains(value.id().as_str()){
-                println!("{}", dep_msg(&format!("Found dependency: {}", value.version_title())));
+                println!("{}", dep_msg(&format!(
+                    "Found dependency: '{}'", value.version_title()
+                )));
                 self.present_ids.insert(value.id().clone());
 
                 self.dep_check_stack.push(self.modlist.len());

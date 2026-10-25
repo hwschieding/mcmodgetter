@@ -1,4 +1,4 @@
-use std::path::{PathBuf};
+use std::{path::{PathBuf}, str::FromStr};
 
 macro_rules! missing_arg {
     ($name:literal) => {
@@ -52,15 +52,15 @@ pub struct DownloadSettings
 
 impl DownloadSettings
 {
-    pub fn supplier(&self) -> &IdSupplier
+    pub const fn supplier(&self) -> &IdSupplier
     {
         &self.supplier
     }
-    pub fn platform(&self) -> &UserPlatform
+    pub const fn platform(&self) -> &UserPlatform
     {
         &self.platform
     }
-    pub fn version_search(&self) -> &String
+    pub const fn version_search(&self) -> &String
     {
         &self.version_search
     }
@@ -75,11 +75,11 @@ pub struct ReadModsSettings
 
 impl ReadModsSettings
 {
-    pub fn supplier(&self) -> &IdSupplier
+    pub const fn supplier(&self) -> &IdSupplier
     {
         &self.supplier
     }
-    pub fn api(&self) -> &Api
+    pub const fn api(&self) -> &Api
     {
         &self.api
     }
@@ -93,7 +93,7 @@ pub enum Api
 }
 impl Api
 {
-    fn default() -> Self
+    const fn default() -> Self
     {
         Self::Modrinth
     }
@@ -101,7 +101,7 @@ impl Api
     {
         if self.is_valid_platform(plat)
         {
-            Platform::from_str(plat)
+            Platform::from_str(plat).ok()
         }
         else { None }
     }
@@ -126,20 +126,11 @@ pub enum Platform
 }
 impl Platform
 {
-    fn default() -> Self
+    const fn default() -> Self
     {
         Self::Fabric
     }
-    fn from_str(s: &str) -> Option<Self>
-    {
-        if      s == PLATFORM_FABRIC   { Some(Self::Fabric) }
-        else if s == PLATFORM_FORGE    { Some(Self::Forge) }
-        else if s == PLATFORM_NEOFORGE { Some(Self::Neoforge) }
-        else if s == PLATFORM_PAPER    { Some(Self::Paper) }
-        else if s == PLATFORM_VELOCITY { Some(Self::Velocity) }
-        else { None }
-    }
-    pub fn to_str(&self) -> &'static str
+    pub const fn to_str(&self) -> &'static str
     {
         match self
         {
@@ -150,11 +141,7 @@ impl Platform
             Self::Velocity => PLATFORM_VELOCITY,
         }
     }
-    pub fn to_string(&self) -> String
-    {
-        String::from(self.to_str())
-    }
-    fn is_mod_platform(&self) -> bool
+    const fn is_mod_platform(&self) -> bool
     {
         match self
         {
@@ -164,7 +151,7 @@ impl Platform
             _ => false,
         }
     }
-    fn is_plugin_platform(&self) -> bool
+    const fn is_plugin_platform(&self) -> bool
     {
         match self
         {
@@ -172,6 +159,25 @@ impl Platform
             Self::Velocity => true,
             _ => false,
         }
+    }
+}
+impl ToString for Platform
+{
+    fn to_string(&self) -> String {
+        String::from(self.to_str())
+    }
+}
+impl FromStr for Platform
+{
+    type Err = &'static str;
+ 
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        if      s == PLATFORM_FABRIC   { Ok(Self::Fabric) }
+        else if s == PLATFORM_FORGE    { Ok(Self::Forge) }
+        else if s == PLATFORM_NEOFORGE { Ok(Self::Neoforge) }
+        else if s == PLATFORM_PAPER    { Ok(Self::Paper) }
+        else if s == PLATFORM_VELOCITY { Ok(Self::Velocity) }
+        else { Err("Invalid platform string") }
     }
 }
 
@@ -195,11 +201,11 @@ impl UserPlatform {
         }
         UserPlatform { api, platforms }
     }
-    pub fn get(&self) -> &Vec<Platform>
+    pub const fn get(&self) -> &Vec<Platform>
     {
         &self.platforms
     }
-    pub fn api(&self) -> &Api
+    pub const fn api(&self) -> &Api
     {
         &self.api
     }
@@ -232,13 +238,13 @@ pub struct OptionsBuilder
 
 impl OptionsBuilder
 {
-    pub fn new() -> Self {
+    pub const fn new() -> Self {
         let out_dir = None;
         let skip_deps = false;
         let release_only = false;
         Self {out_dir, skip_deps, release_only}
     }
-    pub fn set_skip_deps(&mut self, new: bool) -> ()
+    pub const fn set_skip_deps(&mut self, new: bool) -> ()
     {
         self.skip_deps = new;
     }
@@ -246,7 +252,7 @@ impl OptionsBuilder
     {
         self.out_dir = Some(new);
     }
-    pub fn set_release_only(&mut self, new: bool) -> ()
+    pub const fn set_release_only(&mut self, new: bool) -> ()
     {
         self.release_only = new;
     }
@@ -287,7 +293,7 @@ impl IdSupplier
             _ => None,
         }
     }
-    fn _try_get_id(&self) -> Option<&String>
+    const fn _try_get_id(&self) -> Option<&String>
     {
         match self
         {
@@ -304,7 +310,7 @@ pub struct Options {
 }
 
 impl Options {
-    pub fn new() -> Self {
+    pub const fn new() -> Self {
         let out_dir = None;
         let skip_deps = false;
         let release_only = false;
@@ -317,11 +323,11 @@ impl Options {
             None => None
         }
     }
-    pub fn skip_deps(&self) -> bool
+    pub const fn skip_deps(&self) -> bool
     {
         self.skip_deps
     }
-    pub fn release_only(&self) -> bool
+    pub const fn release_only(&self) -> bool
     {
         self.release_only
     }
@@ -335,15 +341,15 @@ pub struct Config<'a, T>
 
 impl<'a, T> Config<'a, T>
 {
-    pub fn build(settings: &'a T, opts: &'a Options) -> Self
+    pub const fn build(settings: &'a T, opts: &'a Options) -> Self
     {
         Self { settings, opts }
     }
-    pub fn settings(&self) -> &'a T
+    pub const fn settings(&self) -> &'a T
     {
         self.settings
     }
-    pub fn opts(&self) -> &'a Options
+    pub const fn opts(&self) -> &'a Options
     {
         self.opts
     }
@@ -355,10 +361,10 @@ pub struct RawConfig {
 }
 
 impl RawConfig {
-    pub fn mode(&self) -> &AppMode {
+    pub const fn mode(&self) -> &AppMode {
         &self.mode
     }
-    pub fn options(&self) -> &Options {
+    pub const fn options(&self) -> &Options {
         &self.ops
     }
 }

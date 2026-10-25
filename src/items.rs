@@ -7,9 +7,9 @@ use std::{
     sync::Arc,
     time::Instant,
 };
-use tokio::{sync::Semaphore, task::JoinSet};
+use tokio::{task::JoinSet};
 
-use crate::MAX_THREAD_PERMITS;
+use crate::{get_semaphore, spawn_set_task};
 use crate::{file_parse::TrackerFile, http_handler};
 
 static VERIFICATION_SIG: &'static str = "VERIFY";
@@ -255,24 +255,15 @@ where
     <Builder as ItemBuilder>::I: std::marker::Send,
 {
     let mut set = JoinSet::new();
-    let semaphore = Arc::new(Semaphore::new(MAX_THREAD_PERMITS));
+    let semaphore = get_semaphore();
 
     for id in ids
     {
-        let sem_clone = Arc::clone(&semaphore);
         let builder_clone = Arc::clone(&builder);
-        set.spawn(async move 
-        {
-            let _permit = match sem_clone.acquire().await
-            {
-                Ok(p) => p,
-                Err(e) => {
-                    eprintln!("Async HTTP request failed: {e}");
-                    return None;
-                }
-            };
+
+        spawn_set_task(&mut set, async move {
             Builder::get_successful(builder_clone.build_item(&id).await)
-        });
+        }, None, Arc::clone(&semaphore));
     }
     let mut items = Vec::<Builder::I>::new();
     while let Some(i_res) = set.join_next().await
@@ -319,31 +310,21 @@ where
     T: Project + std::marker::Send + 'static
 {
     let req = Arc::new(http_handler::BasicRequest::build(client));
-    let semaphore = Arc::new(Semaphore::new(MAX_THREAD_PERMITS));
+    let semaphore = get_semaphore();
 
     let mut set = JoinSet::new();
 
     for id in id_list
     {
         let req_clone = Arc::clone(&req);
-        let sem_clone = Arc::clone(&semaphore);
 
-        set.spawn(async move
-        {
-            let _permit = match sem_clone.acquire().await
-            {
-                Ok(p) => p,
-                Err(e) => {
-                    eprintln!("Async HTTP request failed: {e}");
-                    return
-                }
-            };
+        spawn_set_task(&mut set, async move {
             match T::build(&req_clone, &id).await
             {
                 Ok(proj) => { proj.list_info(); },
-                Err(e) => { eprintln!("Couldn't retrieve ID: {e}")},
-            };
-        });
+                Err(e) => { eprintln!("Couldn't retrieve ID: {e}"); },
+            }
+        }, (), Arc::clone(&semaphore));
     }
 
     set.join_all().await;
@@ -358,24 +339,14 @@ where
     T: Item
 {
     let mut set = JoinSet::new();
-    let semaphore = Arc::new(Semaphore::new(MAX_THREAD_PERMITS));
+    let semaphore = get_semaphore();
 
     let start = Instant::now();
     for m in items
     {
-        let sem_clone = Arc::clone(&semaphore);
         let dl_clone = Arc::clone(&downloader);
 
-        set.spawn(async move {
-            let _permit = match sem_clone.acquire().await
-            {
-                Ok(p) => p,
-                Err(e) => {
-                    eprintln!("Async download failed: {e}");
-                    return None;
-                }
-            };
-
+        spawn_set_task(&mut set, async move {
             match m.download(&dl_clone).await
             {
                 Ok(_) => Some(m),
@@ -384,7 +355,7 @@ where
                     None
                 }
             }
-        });
+        }, None, Arc::clone(&semaphore));
     }
 
     let mut completed_downloads = Vec::new();

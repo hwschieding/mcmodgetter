@@ -6,8 +6,9 @@ use std::sync::Arc;
 
 use csv;
 use serde::{Deserialize, Serialize};
-use tokio::task::JoinSet;
+use tokio::{task::JoinSet};
 
+use crate::{spawn_set_task, get_semaphore};
 use crate::items::Item;
 
 static TRACKER_FILENAME: &'static str = ".tracker.mcmg";
@@ -241,14 +242,14 @@ impl TrackerFile
     pub  async fn wipe_all_entries(&mut self) -> ()
     {
         let mut set = JoinSet::new();
+        let semaphore = get_semaphore();
 
         for (_, value) in &self.entries
         {
             let file_clone = value.filename_ref();
-            set.spawn(async move
-            {
-                tokio::fs::remove_file(file_clone.as_ref()).await
-            });
+            spawn_set_task(&mut set, async move {
+                tokio::fs::remove_file(file_clone.as_ref()).await                
+            }, Ok(()), Arc::clone(&semaphore));
         };
         while let Some(del_res) = set.join_next().await
         {

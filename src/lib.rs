@@ -1,5 +1,8 @@
+use std::sync::Arc;
 use std::{env, io, error, fs};
 use std::path::{Path, PathBuf};
+
+use tokio::{task::JoinSet, sync::Semaphore};
 
 use crate::arguments::{DownloadSettings, ReadModsSettings};
 
@@ -30,7 +33,32 @@ static APP_USER_AGENT: &'static str = concat!(
     " (https://github.com/hwschieding/mcmodgetter)"
 );
 
-pub const MAX_THREAD_PERMITS: usize = 16;
+pub const MAX_THREAD_PERMITS: usize = 32;
+
+fn get_semaphore() -> Arc<Semaphore>
+{
+    Arc::new(Semaphore::new(MAX_THREAD_PERMITS))
+}
+
+fn spawn_set_task<T, F>(set: &mut JoinSet<T>, func: F, early_ret: T, sema: Arc<Semaphore>)
+where
+    F: Future<Output = T>,
+    F: Send + 'static,
+    T: Send + 'static,
+{
+    set.spawn(async move {
+        let _permit = match sema.acquire().await
+        {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!("Async operation failed: {e}");
+                return early_ret
+            }
+        };
+
+        func.await
+    });
+}
 
 fn get_ids<'a>(f: &Path) -> io::Result<file_parse::FileIDs> {
     println!("Parsing file '{}'...", f.display());

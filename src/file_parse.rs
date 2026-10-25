@@ -2,10 +2,11 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader};
 use std::path::{self, Path, PathBuf};
+use std::sync::Arc;
 
-use futures::future;
 use csv;
 use serde::{Deserialize, Serialize};
+use tokio::task::JoinSet;
 
 use crate::items::Item;
 
@@ -117,13 +118,21 @@ pub struct TrackerEntry
 {
     version_id: String,
     item_id: String,
-    filename: PathBuf,
+    filename: Arc<PathBuf>,
 }
 impl TrackerEntry
 {
     pub fn new_entry(v_id: String, i_id: String, filename: PathBuf) -> Self
     {
-        TrackerEntry { version_id: (v_id), item_id: i_id, filename }
+        TrackerEntry {
+            version_id: (v_id),
+            item_id: i_id,
+            filename: Arc::new(filename)
+        }
+    }
+    fn filename_ref(&self) -> Arc<PathBuf>
+    {
+        Arc::clone(&self.filename)
     }
 }
 
@@ -172,7 +181,7 @@ impl TrackerFile
     fn delete_entry_file(&self, key: &str) -> ()
     {
         if let Some(ent) = self.entry(key)
-            && let Err(err) = fs::remove_file(&ent.filename)
+            && let Err(err) = fs::remove_file(ent.filename_ref().as_ref())
         {
             print_tracker_error(format!("Failed to remove old file: {}", err));
         }
@@ -231,21 +240,20 @@ impl TrackerFile
 
     pub  async fn wipe_all_entries(&mut self) -> ()
     {
-        let mut delete_futures = Vec::new();
+        let mut set = JoinSet::new();
 
         for (_, value) in &self.entries
         {
-            delete_futures.push(try_delete_file(&value.filename))
-        }
-
-        for err in future::join_all(delete_futures)
-            .await
-            .into_iter()
-            .filter_map(Result::err)
-            .collect::<Vec<io::Error>>()
+            let file_clone = value.filename_ref();
+            set.spawn(async move
+            {
+                tokio::fs::remove_file(file_clone.as_ref()).await
+            });
+        };
+        while let Some(del_res) = set.join_next().await
         {
-            println!("{err}");
-        }
+            if let Ok(Err(e)) = del_res { eprintln!("{e}") };
+        };
 
         self.entries = HashMap::new();
     }
@@ -296,9 +304,4 @@ struct CsvRecord
     vid: String,
     i_id: String,
     filename: PathBuf,
-}
-
-async fn try_delete_file(filename: &Path) -> io::Result<()>
-{
-    fs::remove_file(filename)
 }

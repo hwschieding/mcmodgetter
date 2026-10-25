@@ -1,6 +1,6 @@
 [package]
 name = "mcmodgetter"
-version = "1.2.1"
+version = "1.2.2"
 edition = "2024"
 
 [dependencies]
@@ -12,7 +12,6 @@ reqwest = {version = "0.13", features = [
 ]}
 serde = {version = "1.0", features = ["derive"]}
 tokio = {version = "1", features = ["full"]}
-futures = "0.3"
 futures-util = "0.3"
 sha2 = "0.11"
 hex = "0.4"

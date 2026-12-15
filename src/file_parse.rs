@@ -13,7 +13,6 @@ use crate::{spawn_set_task, get_semaphore};
 use crate::items::Item;
 
 static TRACKER_FILENAME: &'static str = ".tracker.mcmg";
-// static TRACKER_SIG: &'static str = "TRACKER";
 
 macro_rules! build_sig {
     ($sig_name:literal) => {
@@ -24,11 +23,6 @@ macro_rules! build_sig {
 static ERROR_SIG: &'static str = build_sig!("ERROR");
 
 pub static CORRUPTION_WARNING: &'static str = "WARNING: Tracker may be corrupted";
-
-// fn print_tracker_error(msg: String)
-// {
-//     println!("[{ERROR_SIG} {msg}");
-// }
 
 pub enum IdType {
     General(String),
@@ -246,12 +240,6 @@ impl TrackerFile
 
     fn delete_entry_file(&self, key: &str) -> Result<(), TrackerError>
     {
-        // if let Some(ent) = self.entry(key)
-        //     && let Err(err) = fs::remove_file(ent.filename_ref().as_ref())
-        // {
-        //     print_tracker_error(format!("Failed to remove old file: {}", err));
-        // }
-
         match self.entry(key)
         {
             Some(ent) => 
@@ -376,23 +364,6 @@ impl TrackerFile
 
     pub async fn remove_entry_and_file(&mut self, key: &str) -> Result<(), TrackerError>
     {
-        // let ent = self
-        //     .entries
-        //     .get(key)
-        //     .ok_or("ID not tracked. Delete the file manually.")?
-        // ;
-
-        // println!("Removing file '{}'...", ent.filename_ref().display());
-
-        // if let Err(_) = tokio::fs::remove_file(ent.filename_ref().as_ref()).await
-        // {
-        //     return Err("File removal error");
-        // }
-
-
-
-        // self.entries.remove(key);
-
         let ent = self.entries
             .remove(key)
             .ok_or(TrackerError::BadEntryOp(
@@ -409,16 +380,6 @@ impl TrackerFile
 
     pub fn write_csv(&self) -> Result<(), TrackerError>
     {
-        // let mut writer = match csv::WriterBuilder::new()
-        //     .from_path(&self.filepath)
-        // {
-        //     Ok(w) => w,
-        //     Err(e) => {
-        //         print_tracker_error(format!("Couldn't create tracker file: {}", e));
-        //         return ()
-        //     }
-        // };
-
         let mut writer = csv::WriterBuilder::new()
             .from_path(&self.filepath)?
         ;

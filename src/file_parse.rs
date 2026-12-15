@@ -1,3 +1,4 @@
+use core::fmt;
 use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader};
@@ -12,12 +13,20 @@ use crate::{spawn_set_task, get_semaphore};
 use crate::items::Item;
 
 static TRACKER_FILENAME: &'static str = ".tracker.mcmg";
-static TRACKER_SIG: &'static str = "TRACKER";
+// static TRACKER_SIG: &'static str = "TRACKER";
 
-fn print_tracker_error(msg: String)
-{
-    println!("[{}/ERROR] {}", TRACKER_SIG, msg);
+macro_rules! build_sig {
+    ($sig_name:literal) => {
+        concat!("[TRACKER/", $sig_name, "]")
+    };
 }
+
+static ERROR_SIG: &'static str = build_sig!("ERROR");
+
+// fn print_tracker_error(msg: String)
+// {
+//     println!("[{ERROR_SIG} {msg}");
+// }
 
 pub enum IdType {
     General(String),
@@ -121,6 +130,54 @@ pub fn parse_input_line(line: String) -> Option<IdType> {
     }
 }
 
+#[derive(Debug)]
+pub enum TrackerError
+{
+    BadEntryOp(String),
+    BadPath(String),
+    BadFileOp(io::Error),
+    BadCsvOp(csv::Error),
+}
+
+impl fmt::Display for TrackerError
+{
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self
+        {
+            Self::BadEntryOp(msg) => write!(f, "{ERROR_SIG} BadEntryOp: {msg}"),
+            Self::BadPath(msg) => write!(f, "{ERROR_SIG} BadPath: {msg}"),
+            Self::BadFileOp(err) => write!(f, "{ERROR_SIG} BadFileOp: {err}"),
+            Self::BadCsvOp(err) => write!(f, "{ERROR_SIG} BadCsvOp: {err}"),
+        }
+    }
+}
+
+impl std::error::Error for TrackerError
+{
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self
+        {
+            Self::BadFileOp(err) => Some(err),
+            Self::BadCsvOp(err) => Some(err),
+            _ => None,
+        }
+    }
+}
+
+impl From<io::Error> for TrackerError
+{
+    fn from(value: io::Error) -> Self {
+        Self::BadFileOp(value)
+    }
+}
+
+impl From<csv::Error> for TrackerError
+{
+    fn from(value: csv::Error) -> Self {
+        Self::BadCsvOp(value)
+    }
+}
+
 pub struct TrackerEntry
 {
     version_id: String,
@@ -185,12 +242,22 @@ impl TrackerFile
         }
     }
 
-    fn delete_entry_file(&self, key: &str) -> ()
+    fn delete_entry_file(&self, key: &str) -> Result<(), TrackerError>
     {
-        if let Some(ent) = self.entry(key)
-            && let Err(err) = fs::remove_file(ent.filename_ref().as_ref())
+        // if let Some(ent) = self.entry(key)
+        //     && let Err(err) = fs::remove_file(ent.filename_ref().as_ref())
+        // {
+        //     print_tracker_error(format!("Failed to remove old file: {}", err));
+        // }
+
+        match self.entry(key)
         {
-            print_tracker_error(format!("Failed to remove old file: {}", err));
+            Some(ent) => 
+            {
+                fs::remove_file(ent.filename_ref().as_ref())?;
+                Ok(())
+            }
+            None => Err(TrackerError::BadEntryOp(format!("No entry for id {key}")))
         }
     }
 
@@ -208,7 +275,8 @@ impl TrackerFile
             {
                 Ok(r) => r,
                 Err(e) => {
-                    print_tracker_error(format!("Couldn't retrieve record: {}", e));
+                    // print_tracker_error(format!("Couldn't retrieve record: {}", e));
+                    eprintln!("{ERROR_SIG} Couldn't retrieve record: {e}");
                     continue;
                 }
             };
@@ -222,27 +290,28 @@ impl TrackerFile
         Ok(TrackerFile { filepath, entries })
     }
 
-    pub fn update(&mut self, modlist: Vec<impl Item>) -> ()
+    pub fn update(&mut self, modlist: Vec<impl Item>) -> Result<(), TrackerError>
     {
         for item in modlist
         {
-            self.delete_entry_file(item.id());
+            self.delete_entry_file(item.id())?;
 
             // let filename = directory.join(m.filename());
 
             self.entries.insert(item.id().to_string(), TrackerEntry::new_entry(
                 item.version_id().to_string(),
                 item.item_id().to_string(),
-                match self.filepath.parent()
-                {
-                    Some(p) => p,
-                    None => {
-                        print_tracker_error(String::from("Dunno how this one happened."));
-                        return ()
-                    }   
-                }.join(item.filename())
+                self.filepath
+                    .parent()
+                    .ok_or(TrackerError::BadPath(
+                        format!("Filepath '{}' has no parent", self.filepath.display())
+                    ))?
+                    .join(item.filename())
+
             ));
-        }
+        };
+
+        Ok(())
     }
 
     pub  async fn wipe_all_entries(&mut self) -> ()
@@ -317,17 +386,21 @@ impl TrackerFile
         Ok(())
     }
 
-    pub fn write_csv(&self) -> ()
+    pub fn write_csv(&self) -> Result<(), TrackerError>
     {
-        let mut writer = match csv::WriterBuilder::new()
-            .from_path(&self.filepath)
-        {
-            Ok(w) => w,
-            Err(e) => {
-                print_tracker_error(format!("Couldn't create tracker file: {}", e));
-                return ()
-            }
-        };
+        // let mut writer = match csv::WriterBuilder::new()
+        //     .from_path(&self.filepath)
+        // {
+        //     Ok(w) => w,
+        //     Err(e) => {
+        //         print_tracker_error(format!("Couldn't create tracker file: {}", e));
+        //         return ()
+        //     }
+        // };
+
+        let mut writer = csv::WriterBuilder::new()
+            .from_path(&self.filepath)?
+        ;
 
         for (key, val) in &self.entries
         {
@@ -339,11 +412,11 @@ impl TrackerFile
             };
             if let Err(e) = writer.serialize(record)
             {
-                print_tracker_error(format!("Entry for '{}' failed to write: {}", key, e));
+                eprintln!("{ERROR_SIG} Entry for '{key}' failed to write: {e}");
             }
         };
         
-        ()
+        Ok(())
     }
 }
 

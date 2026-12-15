@@ -518,8 +518,12 @@ pub async fn download_from_id_list<'a>(
     let downloader = Arc::new(http_handler::Downloader::build(client, out_dir));
     let successful = items::download_items(downloader, items).await?;
 
-    tracker.update(successful);
-    tracker.write_csv();
+    if let Err(e) = tracker.update(successful)
+    {
+        eprintln!("{e}\nWARNING: Tracker file may be corrupted");
+    }
+    
+    tracker.write_csv()?;
 
     modrinth_msg(String::from("Download finished"));
 

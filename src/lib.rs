@@ -237,7 +237,7 @@ pub async fn remove_single_id(id: &str, dir: &Path) -> Result<(), Box<dyn std::e
         eprintln!("Removal error: {e}");
     }
 
-    tracker.write_csv();
+    tracker.write_csv()?;
 
     Ok(())
 }
@@ -251,7 +251,7 @@ pub async fn remove_id_list(ids: Vec<String>, dir: &Path) -> Result<(), Box<dyn 
         eprintln!("Removal error: {e}");
     };
 
-    tracker.write_csv();
+    tracker.write_csv()?;
 
     Ok(())
 }
@@ -349,7 +349,7 @@ async fn clear_dir(out_dir: &PathBuf) -> Result<(), Box<dyn error::Error>>{
     let mut tracker = file_parse::TrackerFile::build(out_dir)?;
 
     tracker.wipe_all_entries().await;
-    tracker.write_csv();
+    tracker.write_csv()?;
 
     Ok(())
 }

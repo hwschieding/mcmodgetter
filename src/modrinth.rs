@@ -5,7 +5,7 @@ use serde::{Serialize, Deserialize, Deserializer};
 use sha2::{Sha512, Digest};
 
 use crate::arguments::{DownloadSettings};
-use crate::file_parse::TrackerFile;
+use crate::file_parse::{self, TrackerFile};
 use crate::http_handler::{Downloader, HashCheck, Query, QueryRequest};
 use crate::items::{
     Project,
@@ -520,9 +520,9 @@ pub async fn download_from_id_list<'a>(
 
     if let Err(e) = tracker.update(successful)
     {
-        eprintln!("{e}\nWARNING: Tracker file may be corrupted");
+        eprintln!("{e}\n{}", file_parse::CORRUPTION_WARNING);
     }
-    
+
     tracker.write_csv()?;
 
     modrinth_msg(String::from("Download finished"));

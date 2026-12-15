@@ -16,7 +16,7 @@ use crate::items::{
     ItemError,
     Project,
 };
-use crate::file_parse::TrackerFile;
+use crate::file_parse::{self, TrackerFile};
 
 static HANGAR_URL: &'static str = "https://hangar.papermc.io/api/v1";
 static HANGAR_SIG: &'static str = "HANGAR";
@@ -558,7 +558,7 @@ pub async fn download_from_id_list<'a>(
 
     if let Err(e) = tracker.update(successful)
     {
-        eprintln!("{e}\nWARNING: Tracker file may be corrupted");
+        eprintln!("{e}\n{}", file_parse::CORRUPTION_WARNING);
     }
 
     tracker.write_csv()?;

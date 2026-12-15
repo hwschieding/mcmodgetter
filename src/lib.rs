@@ -213,10 +213,7 @@ pub async fn operation_remove<'a>(
     settings: &RemoveSettings,
     out_dir: &Path,
 ) -> Result<(), Box<dyn std::error::Error>>
-{
-    
-    println!("Remove called");
-    
+{    
     match settings.supplier()
     {
         arguments::IdSupplier::File(f) => {
@@ -234,7 +231,7 @@ pub async fn remove_single_id(id: &str, dir: &Path) -> Result<(), Box<dyn std::e
 
     if let Err(e) = tracker.remove_entry_and_file(id).await
     {
-        eprintln!("Removal error: {e}");
+        eprintln!("{e}\n{}", file_parse::CORRUPTION_WARNING);
     }
 
     tracker.write_csv()?;
@@ -248,7 +245,7 @@ pub async fn remove_id_list(ids: Vec<String>, dir: &Path) -> Result<(), Box<dyn 
 
     if let Err(e) = tracker.remove_entries_from_file(&ids).await
     {
-        eprintln!("Removal error: {e}");
+        eprintln!("{e}\n{}", file_parse::CORRUPTION_WARNING);
     };
 
     tracker.write_csv()?;

@@ -23,6 +23,8 @@ macro_rules! build_sig {
 
 static ERROR_SIG: &'static str = build_sig!("ERROR");
 
+pub static CORRUPTION_WARNING: &'static str = "WARNING: Tracker may be corrupted";
+
 // fn print_tracker_error(msg: String)
 // {
 //     println!("[{ERROR_SIG} {msg}");
@@ -294,9 +296,15 @@ impl TrackerFile
     {
         for item in modlist
         {
-            self.delete_entry_file(item.id())?;
-
-            // let filename = directory.join(m.filename());
+            match self.delete_entry_file(item.id())
+            {
+                Ok(_) => (),
+                Err(TrackerError::BadEntryOp(_)) => (), // ok, id not yet present
+                Err(e) => {
+                    // deletion may still fail, but it's better to continue anyway
+                    eprintln!("{e}");
+                }
+            };
 
             self.entries.insert(item.id().to_string(), TrackerEntry::new_entry(
                 item.version_id().to_string(),
@@ -359,29 +367,42 @@ impl TrackerFile
         {
             if let Ok(Err(e)) = remove_result
             {
-                eprintln!("{e}");
+                eprintln!("{ERROR_SIG} {e}\n{CORRUPTION_WARNING}");
             }
         };
 
         Ok(())
     }
 
-    pub async fn remove_entry_and_file(&mut self, key: &str) -> Result<(), &'static str>
+    pub async fn remove_entry_and_file(&mut self, key: &str) -> Result<(), TrackerError>
     {
-        let ent = self
-            .entries
-            .get(key)
-            .ok_or("ID not tracked. Delete the file manually.")?
+        // let ent = self
+        //     .entries
+        //     .get(key)
+        //     .ok_or("ID not tracked. Delete the file manually.")?
+        // ;
+
+        // println!("Removing file '{}'...", ent.filename_ref().display());
+
+        // if let Err(_) = tokio::fs::remove_file(ent.filename_ref().as_ref()).await
+        // {
+        //     return Err("File removal error");
+        // }
+
+
+
+        // self.entries.remove(key);
+
+        let ent = self.entries
+            .remove(key)
+            .ok_or(TrackerError::BadEntryOp(
+                format!("ID '{key}' is not tracked. Delete the file manually.")
+            ))?
         ;
 
         println!("Removing file '{}'...", ent.filename_ref().display());
 
-        if let Err(_) = tokio::fs::remove_file(ent.filename_ref().as_ref()).await
-        {
-            return Err("File removal error");
-        }
-
-        self.entries.remove(key);
+        tokio::fs::remove_file(ent.filename_ref().as_ref()).await?;
 
         Ok(())
     }

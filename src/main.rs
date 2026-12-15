@@ -2,7 +2,7 @@ use std::{env, process};
 use std::error::Error;
 
 use mcmodgetter::{
-    arguments, clear_mods, create_client, create_out_dir, get_out_dir, help, operation_download, operation_verify, read_mods
+    arguments, clear_mods, create_client, create_out_dir, get_out_dir, help, operation_download, operation_remove, operation_verify, read_mods
 };
 use mcmodgetter::arguments::{RawConfig, AppMode};
 
@@ -57,6 +57,18 @@ async fn run(raw_conf: RawConfig) -> Result<(), Box<dyn Error>> {
                 )?)},
             }
         },
+        AppMode::Remove(settings) => {
+
+            // println!("{:?}", raw_conf.options());
+
+            let dir = raw_conf
+                .options()
+                .out_dir()
+                .ok_or("Output directory must be specifed")?
+            ;
+
+            operation_remove(settings, dir).await?;
+        }
         AppMode::Help => {
             help();
         }

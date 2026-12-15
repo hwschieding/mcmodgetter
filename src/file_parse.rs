@@ -46,6 +46,12 @@ impl FileIDs {
         self.general.extend(self.hangar);
         self.general
     }
+
+    pub fn all(mut self) -> Vec<String> {
+        self.general.extend(self.modrinth);
+        self.general.extend(self.hangar);
+        self.general
+    }
 }
 
 #[derive(Debug)]
@@ -257,6 +263,58 @@ impl TrackerFile
         };
 
         self.entries = HashMap::new();
+    }
+
+    pub async fn remove_entries_from_file(&mut self, keys: &Vec<String>) -> Result<(), &'static str>
+    {
+        let mut set = JoinSet::new();
+        let semaphore = get_semaphore();
+
+        for key in keys
+        {
+            match self.entries.remove(key)
+            {
+                Some(ent) => {
+                    spawn_set_task(&mut set, async move {
+                        println!("Removing file '{}'...", ent.filename.display());
+                        tokio::fs::remove_file(ent.filename.as_ref()).await
+                    }, Ok(()), Arc::clone(&semaphore));
+                }
+                None => {
+                    eprintln!("ID {key} not tracked. Delete the file manually.");
+                }
+            }
+        };
+
+        while let Some(remove_result) = set.join_next().await
+        {
+            if let Ok(Err(e)) = remove_result
+            {
+                eprintln!("{e}");
+            }
+        };
+
+        Ok(())
+    }
+
+    pub async fn remove_entry_and_file(&mut self, key: &str) -> Result<(), &'static str>
+    {
+        let ent = self
+            .entries
+            .get(key)
+            .ok_or("ID not tracked. Delete the file manually.")?
+        ;
+
+        println!("Removing file '{}'...", ent.filename_ref().display());
+
+        if let Err(_) = tokio::fs::remove_file(ent.filename_ref().as_ref()).await
+        {
+            return Err("File removal error");
+        }
+
+        self.entries.remove(key);
+
+        Ok(())
     }
 
     pub fn write_csv(&self) -> ()

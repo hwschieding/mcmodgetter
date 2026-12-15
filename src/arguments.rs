@@ -39,6 +39,7 @@ pub enum AppMode {
     CheckMods(DownloadSettings),
     ClearMods,
     ReadMods(ReadModsSettings),
+    Remove(RemoveSettings),
     Help
 }
 
@@ -82,6 +83,20 @@ impl ReadModsSettings
     pub const fn api(&self) -> &Api
     {
         &self.api
+    }
+}
+
+#[derive(Debug)]
+pub struct RemoveSettings
+{
+    supplier: IdSupplier,
+}
+
+impl RemoveSettings
+{
+    pub const fn supplier(&self) -> &IdSupplier
+    {
+        &self.supplier
     }
 }
 
@@ -375,6 +390,7 @@ enum ModeArg
     ClearMods,
     ReadMods,
     CheckMods,
+    Remove,
     Help,
 }
 
@@ -419,6 +435,7 @@ impl ConfigBuilder
                 "clearmods" => mode = Some(ModeArg::ClearMods),
                 "checkmods" => mode = Some(ModeArg::CheckMods),
                 "readmods" => mode = Some(ModeArg::ReadMods),
+                "remove" => mode = Some(ModeArg::Remove),
                 "-modrinth" => {
                     api = Some(Api::Modrinth);
                     if let Some(p) = arg_iter.next()
@@ -547,6 +564,23 @@ impl ConfigBuilder
         Ok(RawConfig { mode: AppMode::Download(settings), ops: opts })
     }
 
+    fn build_remove(self) -> Result<RawConfig, &'static str>
+    {
+        let supplier = IdSupplier::from_id_mode(
+            self.id_mode.ok_or(ID_MISSING)?
+        );
+
+        let settings: RemoveSettings = RemoveSettings {
+            supplier,
+        };
+        
+        let mut opts = OptionsBuilder::new();
+        if let Some(o) = self.output { opts.set_out_dir(PathBuf::from(o)); }
+        let opts = opts.build();
+
+        Ok(RawConfig { mode: AppMode::Remove(settings), ops: opts })
+    }
+
     pub fn build_help(self) -> Result<RawConfig, &'static str>
     {
         Ok(RawConfig { mode: AppMode::Help, ops: OptionsBuilder::new().build() })
@@ -560,6 +594,7 @@ impl ConfigBuilder
             ModeArg::CheckMods => self.build_checkmods(),
             ModeArg::ClearMods => self.build_clearmods(),
             ModeArg::ReadMods => self.build_readmods(),
+            ModeArg::Remove => self.build_remove(),
             ModeArg::Help => self.build_help(),
             // _ => Err("")
         }

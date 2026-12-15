@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 
 use tokio::{task::JoinSet, sync::Semaphore};
 
-use crate::arguments::{DownloadSettings, ReadModsSettings};
+use crate::arguments::{DownloadSettings, ReadModsSettings, RemoveSettings};
+use crate::file_parse::TrackerFile;
 
 #[cfg(test)]
 mod tests;
@@ -205,6 +206,53 @@ pub async fn modrinth_single_id<'a>(
 ) -> Result<(), Box<dyn std::error::Error>>
 {
     modrinth::download_from_id(conf, client, id, out_dir).await?;
+    Ok(())
+}
+
+pub async fn operation_remove<'a>(
+    settings: &RemoveSettings,
+    out_dir: &Path,
+) -> Result<(), Box<dyn std::error::Error>>
+{
+    
+    println!("Remove called");
+    
+    match settings.supplier()
+    {
+        arguments::IdSupplier::File(f) => {
+            remove_id_list(get_ids(f)?.all(), out_dir).await
+        },
+        arguments::IdSupplier::Id(id) => {
+            remove_single_id(id, out_dir).await
+        },
+    }
+}
+
+pub async fn remove_single_id(id: &str, dir: &Path) -> Result<(), Box<dyn std::error::Error>>
+{
+    let mut tracker = TrackerFile::build(dir)?;
+
+    if let Err(e) = tracker.remove_entry_and_file(id).await
+    {
+        eprintln!("Removal error: {e}");
+    }
+
+    tracker.write_csv();
+
+    Ok(())
+}
+
+pub async fn remove_id_list(ids: Vec<String>, dir: &Path) -> Result<(), Box<dyn std::error::Error>>
+{
+    let mut tracker = TrackerFile::build(dir)?;
+
+    if let Err(e) = tracker.remove_entries_from_file(&ids).await
+    {
+        eprintln!("Removal error: {e}");
+    };
+
+    tracker.write_csv();
+
     Ok(())
 }
 

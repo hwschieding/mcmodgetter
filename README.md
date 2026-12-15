@@ -16,9 +16,9 @@ You can run the executable with the `--help` argument for a full documentation o
 
 A basic example of a successfully executing command would look like this:
 
-`mcmodgetter.exe download -id P7dR8mSH -v 26.3`
+`mcmodgetter.exe download -id P7dR8mSH -v 26.4`
 
-This would download Fabric API from modrinth for Minecraft 26.3 and the Fabric mod loader to a 'mods' directory local to the executable\*.
+This would download Fabric API from modrinth for Minecraft 26.4 and the Fabric mod loader to a 'mods' directory local to the executable\*.
 
 *\*on Microsoft Windows*
 ## Getting an ID or slug from a provider
@@ -48,14 +48,16 @@ To have IDs from multiple providers in the same modlist, you can force any ID in
 ## Additional features
 
 * ### Automatic dependency handling
-    Dependencies are queried from Modrinth and downloaded automatically alongside your mods. This behavior can be disabled with the `--skipdeps` option.
+    Dependencies are queried from the mod provider and downloaded automatically alongside your mods. This behavior can be disabled with the `--skipdeps` option.
 * ### Mod file tracking
     Downloaded mods are tracked automatically in a hidden `.tracker.mcmg` file in the mod folder. This allows for old files to be automatically discarded when updating mods.
     
     This file is not meant to be edited manually. Do not edit it unless you're sure you know what you're doing.
 * ### Other functions
-    Besides downloading mods, mcmodgetter has a couple other abilities:
-    * `readmods` reads a modlist file and queries for project titles and descriptions, in case you forgot what mods your IDs correspond to
+    Besides downloading mods, mcmodgetter has a few other abilities:
+    * `remove` removes specified IDs from `.tracker.mcmg` and deletes the corresponding mod files
+
+    * `readmods` reads a modlist file and queries for project titles and descriptions, in case you forgot what mods your IDs belong to
 
     * `checkmods` compares specified parameters to mods currently present in the mod folder, listing how many can be updated
 

@@ -308,10 +308,11 @@ pub fn help() -> () {
     println!(
         "{} v{}\n\nCOMMANDS:
   download: Downloads specifed items from a provider (use -id or -file, -v required)
+  remove: Deletes files corresponding to specified id(s) (use -id or -file, -o required)
   checkmods: Verifies items in mod folder against specified options
   clearmods: Removes tracked files in specified mod folder (-o required)
   readmods: Query names and descriptions for project ids in the specified file (use -file)
-  *Include at exactly one of these when running mcmodgetter.
+  *Include at exactly one of the above when running mcmodgetter.
 
   For more information about setting up a modlist file, see
       https://github.com/hwschieding/mcmodgetter#setting-up-a-mod-list-file
